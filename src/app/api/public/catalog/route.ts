@@ -38,11 +38,11 @@ export async function GET() {
     if (productsResult.error) throw productsResult.error;
 
     const categories = categoriesResult.data ?? [];
-    const categoryNames = new Map(
+    const categoryNames = new Map<string, string>(
       categories.map((category: { id: string; name: string }) => [
         category.id,
         category.name,
-      ]),
+      ] as const),
     );
 
     const products = (productsResult.data ?? []).map((product: any) => {
