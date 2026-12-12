@@ -92,24 +92,25 @@ export async function POST(request: NextRequest) {
             ? await db.from("clients").select("name,phone").eq("id", order.client_id).single()
             : { data: null };
 
-          const lines = (items || []).map((item: any) =>
-            `• ${item.products?.name || "Товар"} — ${item.qty} шт.`
+          const lines = (items || []).map((item: any, index: number) =>
+            `${index + 1}. ${item.products?.name || "Товар"} — ${item.qty} шт.`
           );
+          const orderTotal = Number(order?.total ?? data.total ?? 0);
           const message = [
             "🛍 НОВЫЙ ЗАКАЗ NUR.LIFE",
-            `Заказ: ${order?.number || data.order_number || data.order_id}`,
-            `Покупатель: ${client?.name || body.name}`,
+            `Заказ №${order?.number || data.order_number || data.order_id}`,
+            "",
+            "ПОКУПАТЕЛЬ",
+            `Имя: ${client?.name || body.name}`,
             `Телефон: ${client?.phone || body.phone}`,
             "",
-            "Состав заказа:",
+            "ТОВАРЫ",
             ...lines,
             "",
-            `Сумма в CRM: ${Number(order?.total ?? data.total ?? 0).toLocaleString("ru-RU")} ₽`,
+            orderTotal > 0 ? `Итого: ${orderTotal.toLocaleString("ru-RU")} ₽` : "Итого: уточняется менеджером",
             order?.delivery_address ? `Адрес: ${order.delivery_address}` : "",
-            order?.comment ? `Комментарий: ${order.comment}` : "",
-            "",
-            "Откройте NurLife CRM → Заказы, чтобы обработать заявку.",
-          ].filter(Boolean).join("\\n");
+            body.comment?.trim() ? `Комментарий: ${body.comment.trim()}` : "",
+          ].filter(Boolean).join("\n");
 
           const telegramResponse = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
             method: "POST",
