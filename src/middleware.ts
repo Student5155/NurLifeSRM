@@ -1,7 +1,13 @@
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
 
 export async function middleware(request: NextRequest) {
+  // Telegram sends webhook requests without a CRM login session.
+  // The webhook handler independently validates Telegram's secret token.
+  if (request.nextUrl.pathname === "/api/telegram/webhook") {
+    return NextResponse.next();
+  }
+
   return updateSession(request);
 }
 
