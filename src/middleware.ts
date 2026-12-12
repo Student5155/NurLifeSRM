@@ -2,11 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
 
 export async function middleware(request: NextRequest) {
-  // Public catalog is read-only and returns only customer-facing product fields.
-  // Telegram webhook independently validates Telegram's secret token.
+  // Public catalog exposes only customer-facing fields.
+  // Telegram webhook validates its secret token, and checkout validates Telegram initData.
   if (
     request.nextUrl.pathname === "/api/telegram/webhook" ||
-    request.nextUrl.pathname === "/api/public/catalog"
+    request.nextUrl.pathname === "/api/public/catalog" ||
+    request.nextUrl.pathname === "/api/public/checkout"
   ) {
     return NextResponse.next();
   }
