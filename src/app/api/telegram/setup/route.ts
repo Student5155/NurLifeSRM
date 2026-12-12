@@ -1,18 +1,22 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+  const setupSecret = process.env.TELEGRAM_SETUP_SECRET;
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "");
 
-  if (!token || !secret || !siteUrl) {
+  if (!token || !secret || !setupSecret || !siteUrl) {
     return NextResponse.json(
-      { ok: false, message: "Set TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET and NEXT_PUBLIC_SITE_URL in Vercel." },
+      { ok: false, message: "Set TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET and TELEGRAM_SETUP_SECRET in Vercel." },
       { status: 500 },
     );
+  }
+  if (request.nextUrl.searchParams.get("key") !== setupSecret) {
+    return NextResponse.json({ ok: false }, { status: 401 });
   }
 
   const webhookUrl = `${siteUrl.replace(/\/$/, "")}/api/telegram/webhook`;
