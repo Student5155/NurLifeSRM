@@ -72,6 +72,86 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: false, error: error.message || "Не удалось оформить заказ" }, { status: 400, headers });
     }
 
+    // Notify the manager after the order has been safely saved.
+    // Notification failures must never turn a successful checkout into an error.
+    if (data?.ok && !data?.duplicate) {
+      const managerChatId = process.env.TELEGRAM_MANAGER_CHAT_ID;
+      if (managerChatId) {
+        try {
+          const [{ data: order }, { data: items }] = await Promise.all([
+            db.from("orders")
+              .select("number,total,delivery_address,comment,client_id")
+              .eq("id", data.order_id)
+              .single(),
+            db.from("order_items")
+              .select("qty,products(name)")
+              .eq("order_id", data.order_id),
+          ]);
+
+          const { data: client } = order?.client_id
+            ? await db.from("clients").select("name,phone").eq("id", order.client_id).single()
+            : { data: null };
+
+          const lines = (items || []).map((item: any) =>
+            `• ${item.products?.name || "Товар"} — ${item.qty} шт.`
+          );
+          const message = [
+            "🛍 НОВЫЙ ЗАКАЗ NUR.LIFE",
+            `Заказ: ${order?.number || data.order_number || data.order_id}`,
+            `Покупатель: ${client?.name || body.name}`,
+            `Телефон: ${client?.phone || body.phone}`,
+            "",
+            "Состав заказа:",
+            ...lines,
+            "",
+            `Сумма в CRM: ${Number(order?.total ?? data.total ?? 0).toLocaleString("ru-RU")} ₽`,
+            order?.delivery_address ? `Адрес: ${order.delivery_address}` : "",
+            order?.comment ? `Комментарий: ${order.comment}` : "",
+            "",
+            "Откройте NurLife CRM → Заказы, чтобы обработать заявку.",
+          ].filter(Boolean).join("\\n");
+
+          const telegramResponse = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ chat_id: managerChatId, text: message }),
+            cache: "no-store",
+          });
+          const telegramResult = await telegramResponse.json();
+          if (!telegramResponse.ok || !telegramResult.ok) {
+            console.error("NurLife manager Telegram notification failed", telegramResult);
+          } else {
+            console.info("NurLife manager Telegram notification sent", data.order_id);
+          }
+        } catch (notificationError) {
+          console.error("NurLife manager notification error", notificationError);
+        }
+      } else {
+        console.error("TELEGRAM_MANAGER_CHAT_ID is not configured");
+      }
+
+      try {
+        const { data: owner } = await db.from("profiles")
+          .select("id")
+          .eq("role", "owner")
+          .eq("is_active", true)
+          .limit(1)
+          .maybeSingle();
+        if (owner?.id) {
+          const { error: notificationError } = await db.from("notifications").insert({
+            user_id: owner.id,
+            type: "order",
+            title: `Новый заказ ${data.order_number || ""}`.trim(),
+            body: `Покупатель: ${body.name}. Телефон: ${body.phone}.`,
+            link: "/orders",
+          });
+          if (notificationError) console.error("NurLife CRM notification insert failed", notificationError);
+        }
+      } catch (notificationError) {
+        console.error("NurLife CRM notification error", notificationError);
+      }
+    }
+
     return NextResponse.json(data, { headers });
   } catch (error) {
     console.error("NurLife checkout API error", error);
