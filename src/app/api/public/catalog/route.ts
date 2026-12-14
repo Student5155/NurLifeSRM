@@ -28,7 +28,7 @@ export async function GET() {
       db
         .from("products")
         .select(
-          "id, name, retail_price, category_id, unit:units(name, code), product_images(storage_path, sort_order)",
+          "id, name, description, retail_price, category_id, unit:units(name, code), product_images(storage_path, sort_order)",
         )
         .eq("is_active", true)
         .order("name", { ascending: true }),
@@ -46,20 +46,23 @@ export async function GET() {
     );
 
     const products = (productsResult.data ?? []).map((product: any) => {
-      const mainImage = [...(product.product_images ?? [])].sort(
+      const sortedImages = [...(product.product_images ?? [])].sort(
         (a, b) => a.sort_order - b.sort_order,
-      )[0];
-
-      const imageUrl = mainImage?.storage_path
-        ? db.storage.from("product-images").getPublicUrl(mainImage.storage_path)
-            .data.publicUrl
-        : null;
+      );
+      const images = sortedImages
+        .filter((item: any) => item.storage_path)
+        .map((item: any) =>
+          db.storage.from("product-images").getPublicUrl(item.storage_path).data.publicUrl,
+        );
+      const imageUrl = images[0] ?? null;
 
       const retailPrice = Number(product.retail_price ?? 0);
 
       return {
         id: product.id,
         name: product.name,
+        description: product.description ?? "",
+        images,
         categoryId: product.category_id,
         categoryName: categoryNames.get(product.category_id) ?? "Без категории",
         unit: product.unit?.name ?? product.unit?.code ?? null,
