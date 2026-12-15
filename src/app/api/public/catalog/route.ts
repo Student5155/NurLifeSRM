@@ -14,9 +14,11 @@ export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers });
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const db = createAdminClient() as any;
+    const siteOrigin = new URL(request.url).origin;
+    const staticImagePrefix = "static/products/";
 
     const [categoriesResult, productsResult] = await Promise.all([
       db
@@ -51,9 +53,13 @@ export async function GET() {
       );
       const images = sortedImages
         .filter((item: any) => item.storage_path)
-        .map((item: any) =>
-          db.storage.from("product-images").getPublicUrl(item.storage_path).data.publicUrl,
-        );
+        .map((item: any) => {
+          if (item.storage_path.startsWith(staticImagePrefix)) {
+            const relative = item.storage_path.slice(staticImagePrefix.length).split("/").map(encodeURIComponent).join("/");
+            return `${siteOrigin}/products/${relative}`;
+          }
+          return db.storage.from("product-images").getPublicUrl(item.storage_path).data.publicUrl;
+        });
       const imageUrl = images[0] ?? null;
 
       const retailPrice = Number(product.retail_price ?? 0);
